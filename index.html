@@ -215,6 +215,7 @@ window.addEventListener("DOMContentLoaded", function() {
 });
 <!-- HTML 112026 -->
 //************ 3  *****************
+
 function openRealtimeMonitor() {
     var monitorBox = document.getElementById("realtime-monitor-box");
     if (monitorBox) monitorBox.style.setProperty("display", "flex", "important");
@@ -402,11 +403,29 @@ function validateEmployeeFcode(el) {
 
                 let specialGroup = document.getElementById('special-group');
                 if (specialGroup) specialGroup.style.setProperty("display", "flex", "important");
-
+/*
                 if (navigator.geolocation) {
                     navigator.geolocation.getCurrentPosition(pos => {
                         window.userGpsLocation = pos.coords.latitude + "," + pos.coords.longitude;
                     }, err => { window.userGpsLocation = "ไม่ได้เปิดพิกัด"; });
+                }
+*/                
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(
+                    pos => {
+                        window.userGpsLocation = pos.coords.latitude + "," + pos.coords.longitude;
+                        userGpsLocation = window.userGpsLocation;
+                     },
+                      err => {
+                        window.userGpsLocation = "ไม่ได้เปิดพิกัด";
+                        userGpsLocation = "ไม่ได้เปิดพิกัด";
+                      },
+                    {
+                        enableHighAccuracy: true,
+                        timeout: 1000,
+                        maximumAge: 0
+                    }
+                    );
                 }
 
                 let cleanIn = (data.alreadyInTime && data.alreadyInTime !== "") ? data.alreadyInTime : "--:--";
@@ -721,20 +740,47 @@ function closeModal() {
 }
 
 // --- ฟังก์ชันส่งข้อมูลเข้า Google Sheets (เชื่อมกับระบบ Modal โหลดดิ้ง & สำเร็จเดิม) ---
-function sendToSheet(status) {
+function getGpsForSubmit() {
+    return new Promise((resolve) => {
+        if (!navigator.geolocation) {
+            resolve(window.userGpsLocation || userGpsLocation || "ไม่ได้เปิดพิกัด");
+            return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                const coords = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`;
+                window.userGpsLocation = coords;
+                userGpsLocation = coords;
+                resolve(coords);
+            },
+            () => {
+                const fallback = window.userGpsLocation || userGpsLocation || "ไม่ได้เปิดพิกัด";
+                resolve(fallback);
+            },
+            {
+                enableHighAccuracy: false,
+                timeout: 10000,
+                maximumAge: 60000
+            }
+        );
+    });
+}
+
+async function sendToSheet(status) {
     let currentModalArea = document.getElementById('modal-content-area');
     if (currentModalArea) {
         currentModalArea.innerHTML = `
             <div style="text-align:center; padding: 20px 10px;">
                 <h3 style="margin-top:0; color:#3b82f6; font-size: 20px;">กำลังบันทึกข้อมูล...</h3>
-                <p style="color:#475569; margin:4px 0; font-size: 15px;">ระบบกำลังประมวลผลข้อมูล</p>
+                <p style="color:#475569; margin:4px 0; font-size: 15px;">ระบบกำลังดึงพิกัดและประมวลผลข้อมูล</p>
             </div>
         `;
     }
     let now = new Date();
     let timeStr = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
     
-    let gpsData = userGpsLocation || "ไม่ได้เปิดพิกัด";
+    let gpsData = await getGpsForSubmit();
     let finalImg = imageDataUrl || "";
 
     let payloadStatus = status;
@@ -793,7 +839,6 @@ function sendToSheet(status) {
         location.reload();
     });
 }
-
  //************ ข้อมูลบุคคล **************************************
  // 📊 ฟังก์ชันดึงประวัติข้อมูลบุคคล (เวอร์ชันแก้ไขสมบูรณ์)
 function openPersonalDashboard() {
@@ -926,7 +971,31 @@ function openPersonalDashboard() {
     }
     setInterval(checkButtonDisplay, 1000); //นับเวลาให้ปุ่มทำงาน ทุก1วิ
 
- 
+function logGps() {
+  if (!navigator.geolocation) {
+    console.log("❌ GPS: เบราว์เซอร์ไม่รองรับ");
+    alert("❌ เบราว์เซอร์ไม่รองรับ GPS");
+    return;
+  }
+
+  console.log("⏳ GPS: กำลังดึงพิกัด...");
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const gps = `${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`;
+      console.log("✅ GPS:", gps, "| ความแม่นยำ ±" + Math.round(pos.coords.accuracy) + "m");
+      alert("✅ พิกัด: " + gps);
+    },
+    (err) => {
+      console.log("❌ GPS Error:", err.code, err.message);
+      alert("❌ ดึง GPS ไม่ได้ (Code " + err.code + "): " + err.message);
+    },
+    {
+      enableHighAccuracy: false,
+      timeout: 15000,
+      maximumAge: 60000
+    }
+  );
+}
    
 
 </script>
